@@ -1,0 +1,7 @@
+{
+  "app": "Safari",
+  "steps": [
+    {"click": "Continue", "expect": "Welcome"},
+    {"click": "Back", "expect": "Continue"}
+  ]
+}

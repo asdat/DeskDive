@@ -244,8 +244,21 @@ fn tools() -> Value {
             "label":label
         }
     });
+    let props = &action["properties"];
+    let mut click = props["click"].clone();
+    click["required"] = json!(["target"]);
+    let step = json!({"type":"object","minProperties":1,"maxProperties":1,"additionalProperties":false,
+    "properties":{
+        "move":props["move"],"click":click,"scroll":props["scroll"],
+        "type_text":{"type":"object","required":["text"],"properties":{"text":text}},
+        "press_key":props["key"],
+        "wait":{"type":"object","required":["ms"],"properties":{"ms":number}}
+    }});
+    let block = json!({"type":"array","minItems":1,"maxItems":control::ActionBlock::MAX_STEPS,
+        "description":"Requires action_block_enabled. Each step is checked independently. Never replay a partially applied block.",
+        "items":step});
     let update = json!({"type":"object","minProperties":1,"maxProperties":1,"additionalProperties":false,
-        "properties":{"ready":action,"semantic_action":{"type":"object","required":["intent","target","expected_effect"],
+        "properties":{"ready":action,"block":block,"semantic_action":{"type":"object","required":["intent","target","expected_effect"],
             "properties":{"intent":{"type":"string","description":"Use open_url, launch_app, focus_window or clipboard_paste for native operations."},"target":text,"expected_effect":text}}}});
     let empty = json!({"type":"object","properties":{},"additionalProperties":false});
     json!([
@@ -469,7 +482,7 @@ async fn call(
                         | Update::Block(_)),
                     ),
                 ) => update,
-                _ => return Err(error(-32602, "Provide one action or semantic update")),
+                _ => return Err(error(-32602, "Provide exactly one action or update")),
             };
             (act.envelope.unwrap_or_else(implicit), update)
         }
@@ -636,6 +649,19 @@ mod tests {
             .iter()
             .find(|tool| tool["name"] == "desktop_act")
             .unwrap();
+        let block = &act["inputSchema"]["properties"]["update"]["properties"]["block"];
+        assert_eq!(block["maxItems"], control::ActionBlock::MAX_STEPS);
+        for (key, payload) in [
+            ("move", json!({"target":{"query":"Save"}})),
+            ("click", json!({"target":{"point":{"x":0.2,"y":0.5}}})),
+            ("scroll", json!({"target":{"query":"List"},"delta":1})),
+            ("type_text", json!({"text":"test"})),
+            ("press_key", json!({"chord":["Enter"]})),
+            ("wait", json!({"ms":50})),
+        ] {
+            assert!(block["items"]["properties"][key].is_object());
+            assert!(params::<Act>(json!({"update":{"block":[{(key):payload}]}})).is_ok());
+        }
         let action = &act["inputSchema"]["properties"]["action"];
         assert_eq!(action["type"], "object");
         let props = action["properties"].as_object().unwrap();

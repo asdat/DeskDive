@@ -1086,3 +1086,48 @@ async fn pointer_actions_map_a_point_in_the_observed_monitor_frame() {
     assert_eq!(after_click, (100, 50), "click maps on monitor A");
     assert_eq!(after_move, after_click, "move and click map the same point");
 }
+
+#[tokio::test]
+#[ignore = "requires Python 3 for the workflow client"]
+async fn workflow_client_round_trip_with_fake_desktop() {
+    use std::process::Stdio;
+    use tokio::{io::BufReader, process::Command};
+    let desktop = Arc::new(FakeDesktop::new());
+    desktop.set_active_window(Some(deskdive::desktop::WindowInfo {
+        id: "1".into(),
+        title: "Test".into(),
+        app: Some("Safari".into()),
+        editable: None,
+        bounds: Some(Rect {
+            x: 0,
+            y: 0,
+            width: 1280,
+            height: 720,
+        }),
+    }));
+    let io = Arc::new(Recorder::default());
+    let control = io.start_with(desktop.clone(), io.io.clone()).await;
+    let mut child = Command::new("python3")
+        .args(["-B", "scripts/flows/stdio_client.py"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    let reader = BufReader::new(child.stdout.take().unwrap());
+    let writer = child.stdin.take().unwrap();
+    tokio::time::timeout(
+        std::time::Duration::from_secs(30),
+        serve_rw(control, reader, writer),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert!(child.wait().await.unwrap().success());
+    let clicks = desktop
+        .recorded()
+        .into_iter()
+        .filter(|p| matches!(p, Primitive::Click { .. }))
+        .count();
+    assert_eq!(clicks, 2);
+}
