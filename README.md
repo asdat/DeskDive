@@ -36,7 +36,7 @@
 
 </div>
 
-**asdat fork** · [Local OCR workflows and benchmark](docs/flows.ru.md) · [Русский старт и изменения](docs/ru-start.md) · [MCP registration previews](docs/cli-and-tui.md#preview-host-registration)
+**asdat fork** · [macOS Accessibility, OCR workflows, recovery and local memory](docs/flows.ru.md) · [Русский старт и изменения](docs/ru-start.md) · [MCP registration previews](docs/cli-and-tui.md#preview-host-registration)
 
 Build this fork with `cargo build --release --locked`. The upstream installers and downloads below do not include the fork's changes.
 

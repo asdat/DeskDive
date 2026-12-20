@@ -25,7 +25,7 @@ class Host:
                     active_window=dict(app="Safari", id=self.id, bounds=window),
                     envelope=dict(session_id="test", generation_id=1, observation_id=self.n)), frame
 
-    def click(self, envelope, point):
+    def click(self, envelope, point, *, source=None):
         self.actions.append((envelope["observation_id"], point))
 
 

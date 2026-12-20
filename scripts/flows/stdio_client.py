@@ -21,7 +21,7 @@ def scripted_ocr(jpeg):
     return [line(next(labels))]
 
 
-runner = Runner(host, scripted_ocr, lambda _: None)
+runner = Runner(host, scripted_ocr, lambda _: None, recover=True)
 plan = json.loads(Path(__file__).with_name("example.json").read_text())
 outcome = runner.run(plan, execute=True)
 assert outcome["status"] == "complete"
