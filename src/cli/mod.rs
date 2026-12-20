@@ -111,12 +111,18 @@ pub enum Command {
         host: HostKind,
         #[arg(long)]
         host_config: Option<PathBuf>,
+        /// Preview the change without writing the host configuration.
+        #[arg(long)]
+        dry_run: bool,
     },
     /// Remove the DeskDive registration.
     Disconnect {
         host: HostKind,
         #[arg(long)]
         host_config: Option<PathBuf>,
+        /// Preview the change without writing the host configuration.
+        #[arg(long)]
+        dry_run: bool,
     },
     /// Summarize token usage and cost.
     Usage {
@@ -693,5 +699,5 @@ pub async fn dispatch_self_check(
 mod management;
 pub use management::{
     DaemonProcess, ManagementError, dispatch_config, dispatch_credentials, dispatch_daemon,
-    dispatch_management, dispatch_provider, ipc_error_exit, ipc_output,
+    dispatch_management, dispatch_provider, dispatch_registration, ipc_error_exit, ipc_output,
 };

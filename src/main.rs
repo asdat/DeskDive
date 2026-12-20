@@ -836,6 +836,22 @@ fn record_error(cli: &Cli, code: &str, message: &str) -> Result<(), Error> {
     }))
 }
 
+fn management_error(cli: &Cli, err: deskdive::cli::ManagementError) -> Result<(), Error> {
+    let announce = err.json.is_none();
+    if let Some(json) = err.json {
+        print_result_localized(&json, true, Locale::En)?;
+        eprintln!("{}", machine_error(err.code));
+    } else if !cli.json
+        && let Some(detail) = err.detail
+    {
+        eprintln!("{detail}");
+    }
+    Err(Box::new(ExitCodeError {
+        code: err.code,
+        announce,
+    }))
+}
+
 async fn execute(mut cli: Cli) -> Result<(), Error> {
     #[cfg(target_os = "linux")]
     let requested_session = cli.session.map(|s| match s {
@@ -865,6 +881,14 @@ async fn execute(mut cli: Cli) -> Result<(), Error> {
             output_locale(&cli),
         )?;
         return Ok(());
+    }
+    match deskdive::cli::dispatch_registration(&cli) {
+        Ok(Some(value)) => {
+            print_result_localized(&value, cli.json, output_locale(&cli))?;
+            return Ok(());
+        }
+        Err(err) => return management_error(&cli, err),
+        Ok(None) => {}
     }
     // These commands must work before onboarding and never start a desktop.
     match cli.command.take() {
@@ -972,8 +996,6 @@ async fn execute(mut cli: Cli) -> Result<(), Error> {
         Some(
             Command::Daemon(_)
                 | Command::Memory { .. }
-                | Command::Connect { .. }
-                | Command::Disconnect { .. }
                 | Command::Usage { .. }
                 | Command::History { .. }
                 | Command::SelfCheck
@@ -1011,21 +1033,7 @@ async fn execute(mut cli: Cli) -> Result<(), Error> {
                 return Ok(());
             }
             Ok(None) => {}
-            Err(err) => {
-                let announce = err.json.is_none();
-                if let Some(json) = err.json {
-                    print_result_localized(&json, true, hud_locale)?;
-                    eprintln!("{}", machine_error(err.code));
-                } else if !cli.json
-                    && let Some(detail) = err.detail
-                {
-                    eprintln!("{detail}");
-                }
-                return Err(Box::new(ExitCodeError {
-                    code: err.code,
-                    announce,
-                }));
-            }
+            Err(err) => return management_error(&cli, err),
         }
     }
     let app = cli_app_config(&cli)?;

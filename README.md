@@ -36,6 +36,10 @@
 
 </div>
 
+**asdat fork** · [Русский старт и изменения](docs/ru-start.md) · [MCP registration previews](docs/cli-and-tui.md#preview-host-registration)
+
+Build this fork with `cargo build --release --locked`. The upstream installers and downloads below do not include the fork's changes.
+
 DeskDive gives any AI model (or existing coding agent) low-latency screen observation, pointer/keyboard control, and click-through overlays with no Electron shell and no CUDA requirement. Physical mouse or keyboard input pauses execution immediately, and risky actions wait for a local `Confirm` click that external MCP clients cannot approve or bypass.
 
 ---

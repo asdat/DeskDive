@@ -2388,14 +2388,14 @@ mod terminal_contracts {
                     .to_string()
             };
             fs::write(&path, &custom).unwrap();
-            assert_eq!(
-                dispatch_connect(host, Some(Path::new("Desk Dive")), Some(&path)).unwrap(),
-                AlreadyConnected
-            );
-            assert_eq!(
-                dispatch_connect(host, None, Some(&path)).unwrap(),
-                AlreadyDisconnected
-            );
+            for binary in [Some(exe.as_path()), None] {
+                assert_eq!(
+                    dispatch_connect(host, binary, Some(&path))
+                        .unwrap_err()
+                        .kind(),
+                    std::io::ErrorKind::AlreadyExists
+                );
+            }
             assert_eq!(fs::read_to_string(&path).unwrap(), custom);
         }
     }
@@ -2815,4 +2815,71 @@ fn standalone_mcp_discovers_tools_without_model_keys_and_sigint_exits_130() {
     );
     assert_eq!(child.wait().unwrap().code(), Some(130));
     drop(stdin);
+}
+
+#[test]
+fn registration_preview_and_conflicts_are_read_only() {
+    for host in ["codex", "claude-code", "opencode", "cursor"] {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path().join("profile");
+        let path = dir.join("config.toml");
+        let run = |action: &str, preview: bool, success: bool| {
+            let mut cmd = Command::new(BIN);
+            cmd.env("CODEX_HOME", &dir).args([action, host, "--json"]);
+            if host != "codex" {
+                cmd.arg("--host-config").arg(&path);
+            }
+            if preview {
+                cmd.arg("--dry-run");
+            }
+            let out = cmd.output().unwrap();
+            assert_eq!(out.status.success(), success, "{host}: {out:?}");
+            serde_json::from_slice::<serde_json::Value>(&out.stdout).unwrap()
+        };
+        assert_eq!(run("connect", true, true), "would_add");
+        assert!(!dir.exists());
+        assert_eq!(run("connect", false, true), "added");
+        let saved = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(run("connect", true, true), "already_connected");
+        assert_eq!(run("disconnect", true, true), "would_remove");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), saved);
+        let custom = saved
+            .replace("\"mcp\"", "\"private-value\"")
+            .replace("\"private-value\":", "\"mcp\":");
+        assert_ne!(custom, saved);
+        std::fs::write(&path, &custom).unwrap();
+        for action in ["connect", "disconnect"] {
+            for preview in [true, false] {
+                let error = run(action, preview, false);
+                assert_eq!(error["error"], "registration_conflict");
+                assert!(!error.to_string().contains("private-value"));
+                assert_eq!(std::fs::read_to_string(&path).unwrap(), custom);
+            }
+        }
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn registration_preserves_symlink_and_target() {
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("dotfile");
+    let link = dir.path().join("config.toml");
+    std::os::unix::fs::symlink(&target, &link).unwrap();
+    for exists in [false, true] {
+        if exists {
+            std::fs::write(&target, "# keep").unwrap();
+        }
+        let out = Command::new(BIN)
+            .args(["connect", "codex", "--json", "--host-config"])
+            .arg(&link)
+            .output()
+            .unwrap();
+        assert!(!out.status.success());
+        assert!(link.is_symlink());
+        assert_eq!(target.exists(), exists);
+        if exists {
+            assert_eq!(std::fs::read_to_string(&target).unwrap(), "# keep");
+        }
+    }
 }

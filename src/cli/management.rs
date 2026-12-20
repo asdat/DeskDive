@@ -155,6 +155,10 @@ pub async fn dispatch_management(
     ledger: &JsonlLedger,
     store: &MemoryStore,
 ) -> Result<Option<Value>, ManagementError> {
+    if let Some(value) = dispatch_registration(cli)? {
+        cli.command.take();
+        return Ok(Some(value));
+    }
     let cmd = match cli.command.take() {
         Some(cmd) => cmd,
         None => bare_command()?,
@@ -194,24 +198,61 @@ pub async fn dispatch_management(
                 }
             }
         }
-        Command::Connect { host, host_config } => to_value(
-            dispatch_connect(
-                host,
-                Some(&std::env::current_exe().map_err(|_| ExitStatusCode::Runtime)?),
-                host_config.as_deref(),
-            )
-            .map_err(|_| ExitStatusCode::Config)?,
-        )?,
-        Command::Disconnect { host, host_config } => to_value(
-            dispatch_connect(host, None, host_config.as_deref())
-                .map_err(|_| ExitStatusCode::Config)?,
-        )?,
         other => {
             cli.command = Some(other);
             return Ok(None);
         }
     };
     Ok(Some(output))
+}
+
+/// Host registration needs no daemon, ledger or memory store.
+pub fn dispatch_registration(cli: &Cli) -> Result<Option<Value>, ManagementError> {
+    let value = match &cli.command {
+        Some(Command::Connect {
+            host,
+            host_config,
+            dry_run,
+        }) => {
+            let exe = std::env::current_exe().map_err(|_| ExitStatusCode::Runtime)?;
+            registration(
+                *host,
+                Some(&exe),
+                host_config.as_deref(),
+                *dry_run,
+                cli.json,
+            )?
+        }
+        Some(Command::Disconnect {
+            host,
+            host_config,
+            dry_run,
+        }) => registration(*host, None, host_config.as_deref(), *dry_run, cli.json)?,
+        _ => return Ok(None),
+    };
+    Ok(Some(value))
+}
+
+fn registration(
+    host: HostKind,
+    binary: Option<&Path>,
+    path: Option<&Path>,
+    dry_run: bool,
+    json: bool,
+) -> Result<Value, ManagementError> {
+    let outcome = connect::update(host, binary, path, dry_run).map_err(|err| {
+        let (error, detail) = match err.kind() {
+            io::ErrorKind::AlreadyExists => ("registration_conflict", "Check the existing deskdive entry for a different executable or custom settings. No changes made."),
+            io::ErrorKind::InvalidInput => ("invalid_host_path", "Use --host-config with a regular file, resolving any symlink first."),
+            _ => ("host_config", "Check the host configuration format and file permissions."),
+        };
+        ManagementError {
+            code: ExitStatusCode::Config,
+            json: json.then(|| json!({"error":error,"detail":detail})),
+            detail: Some(detail.to_owned()),
+        }
+    })?;
+    Ok(to_value(outcome)?)
 }
 
 pub fn dispatch_config(path: &Path, action: ConfigCommand) -> Result<Value, ModelError> {

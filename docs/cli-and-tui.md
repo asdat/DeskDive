@@ -54,6 +54,24 @@ deskdive connect claude-code
 deskdive config migrate
 ```
 
+## Preview host registration
+
+Use `connect` and `disconnect` with `--dry-run` for Codex, Claude Code, OpenCode or Cursor.
+Preview reads the host config without creating directories, running the daemon or opening the memory and telemetry stores.
+It does not check write access or start the MCP server.
+
+```sh
+deskdive connect codex --dry-run --json
+deskdive connect codex
+deskdive disconnect codex --dry-run --json
+```
+
+A preview returns `would_add`, `would_remove`, `already_connected` or `already_disconnected`.
+Both preview and apply report a nonzero exit and `registration_conflict` in JSON if the existing
+entry uses another executable or custom settings. Inspect the entry before making manual changes.
+For Codex, an explicit `--host-config FILE` takes precedence over `$CODEX_HOME/config.toml`,
+then `~/.codex/config.toml`. If the file is a symlink, pass its actual target with `--host-config`.
+
 ## 3. What local ACP uplinks are (`deskdive uplink`)
 
 **ACP (Agent Client Protocol)** lets DeskDive talk to local command-line agents over stdin/stdout JSON-RPC without asking you to configure a separate API key.
